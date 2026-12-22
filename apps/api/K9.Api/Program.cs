@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using K9.Api.Assessments;
 using K9.Api.Audit;
 using K9.Api.Auth;
 using K9.Api.Data;
@@ -27,6 +28,9 @@ if (!builder.Environment.IsDevelopment())
 builder.Services.AddK9Data(builder.Configuration);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<AuditLog>();
+builder.Services.AddScoped<AssessmentImportService>();
+builder.Services.Configure<AssessmentImportOptions>(
+    builder.Configuration.GetSection(AssessmentImportOptions.Section));
 builder.Services.AddExceptionHandler<AuditUnavailableHandler>();
 builder.Services.AddK9Authentication(builder.Configuration);
 builder.Services.AddScoped<IAuthorizationHandler, OrganizationRoleHandler>();
@@ -52,6 +56,7 @@ app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => fa
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") }).AllowAnonymous();
 app.MapOrganizationEndpoints();
 app.MapAuditEndpoints();
+app.MapAssessmentEndpoints();
 
 await app.RunAsync();
 return 0;

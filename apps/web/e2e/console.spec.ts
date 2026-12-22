@@ -17,6 +17,7 @@ test.describe.configure({ mode: "serial" });
 const acme = { name: unique("Acme E2E"), id: "" };
 const acmeLabs = { name: unique("Acme Labs E2E"), id: "" };
 const globex = { name: unique("Globex E2E"), id: "" };
+const scanOrg = { name: unique("Scan E2E"), id: "" };
 
 test.describe("authentication", () => {
   test("unauthenticated visitors are sent to sign in and get no data", async ({ page, request }) => {
@@ -181,5 +182,48 @@ test.describe("request hardening", () => {
     expect(html).not.toContain(session.accessToken);
     expect(html).not.toContain(session.refreshToken);
     expect(scriptVisible).not.toContain("k9_");
+  });
+});
+
+test.describe("assessment import", () => {
+  test("an Analyst imports a Prowler scan and reviews the finding", async ({ page }) => {
+    await signIn(page, ALICE);
+    scanOrg.id = await createOrganization(page, scanOrg.name);
+
+    await page.goto(`/app/org/${scanOrg.id}/imports`);
+    await expect(page.getByRole("heading", { level: 1, name: "Scan imports" })).toBeVisible();
+    await page.getByLabel("Prowler OCSF file").setInputFiles("e2e/fixtures/prowler-minimal.ocsf.json");
+    await page.getByRole("button", { name: "Import scan" }).click();
+    await expect(page.getByRole("status")).toContainText("1 new observation");
+    await expect(page.getByRole("status")).toContainText("1 opened");
+
+    await page.getByRole("link", { name: "Findings", exact: true }).click();
+    const finding = page.getByRole("link", { name: /S3 bucket has Block Public Access/ });
+    await expect(finding).toBeVisible();
+    await finding.click();
+
+    await expect(page.getByRole("heading", { level: 1, name: /S3 bucket has Block Public Access/ })).toBeVisible();
+    await expect(page.locator(".status.open").first()).toHaveText("Open");
+    await expect(page.locator(".timeline .status.fail")).toHaveText("FAIL");
+  });
+
+  test("a Viewer can read imports but not upload scans", async ({ browser }) => {
+    const aliceContext = await browser.newContext();
+    const alice = await aliceContext.newPage();
+    await signIn(alice, ALICE, `/app/org/${scanOrg.id}`);
+    await alice.getByLabel("Email").fill(BOB);
+    await alice.getByLabel("Role").selectOption("Viewer");
+    await alice.getByRole("button", { name: "Add member" }).click();
+    await expect(alice.getByRole("status")).toContainText(`${BOB} was added as Viewer`);
+    await aliceContext.close();
+
+    const bobContext = await browser.newContext();
+    const bob = await bobContext.newPage();
+    await signIn(bob, BOB, `/app/org/${scanOrg.id}/imports`);
+    await expect(bob.getByRole("heading", { level: 1, name: "Scan imports" })).toBeVisible();
+    await expect(bob.getByText(/Your role can view import history but not upload scans/)).toBeVisible();
+    await expect(bob.getByRole("button", { name: "Import scan" })).toHaveCount(0);
+    await expect(bob.getByRole("table")).toContainText("1 new of 1");
+    await bobContext.close();
   });
 });

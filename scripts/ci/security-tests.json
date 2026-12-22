@@ -1,7 +1,7 @@
 {
   "$comment": "Security guarantees that must be exercised on every CI run. verify-test-results.mjs fails if any listed test is missing, skipped or failing, or if the totals drop below the minimums, so a renamed, deleted or filtered-out security test cannot pass silently. Entries match test names by prefix.",
   "backend": {
-    "minimumTotal": 96,
+    "minimumTotal": 265,
     "required": {
       "Invalid and expired JWTs are rejected": "K9.Api.Tests.AuthenticationTests.Invalid_token_is_rejected(because: \"expired\"",
       "Wrong issuer is rejected": "K9.Api.Tests.AuthenticationTests.Invalid_token_is_rejected(because: \"wrong issuer\"",
@@ -27,11 +27,29 @@
       "Security changes fail closed without audit": "K9.Api.Tests.AuditTests.Security_changes_fail_closed_when_the_audit_log_is_unavailable",
       "Rejected tokens are audited without token material": "K9.Api.Tests.AuditTests.Rejected_tokens_are_recorded_without_any_token_material",
       "Definer functions pin their search_path": "K9.Api.Tests.SecurityHardeningTests.Definer_functions_pin_an_empty_search_path",
-      "Runtime role cannot change the schema": "K9.Api.Tests.TenantIsolationTests.Runtime_role_cannot_write_users_or_change_the_schema"
+      "Runtime role cannot change the schema": "K9.Api.Tests.TenantIsolationTests.Runtime_role_cannot_write_users_or_change_the_schema",
+      "Identity distinguishes resources that share an ARN": "K9.Api.Tests.Assessments.CanonicalIdentityTests.Two_access_keys_with_one_ARN_are_different_identities",
+      "Identity distinguishes regions of one ARN": "K9.Api.Tests.Assessments.CanonicalIdentityTests.One_ARN_reported_in_two_regions_is_two_identities",
+      "Prowler finding-UID collisions stay separate": "K9.Api.Tests.Assessments.CanonicalIdentityTests.Resources_sharing_a_Prowler_finding_uid_are_different_identities",
+      "Fingerprint version 1 is pinned": "K9.Api.Tests.Assessments.ObservationFingerprintTests.Version_1_is_pinned",
+      "Only a newer unmuted PASS fixes a finding": "K9.Api.Tests.Assessments.FindingLifecycleTests.Lifecycle_rules",
+      "Import order never changes the result": "K9.Api.Tests.Assessments.AssessmentImportTests.Import_order_never_changes_the_result",
+      "Concurrent imports match sequential state": "K9.Api.Tests.Assessments.AssessmentConcurrencyTests.Concurrent_imports_reach_the_same_state_as_sequential_ones_in_either_order",
+      "Conflicting evidence rejects the whole file": "K9.Api.Tests.Assessments.AssessmentImportTests.A_conflicting_observation_rejects_the_whole_file",
+      "A duplicate upload changes nothing": "K9.Api.Tests.Assessments.AssessmentImportTests.Uploading_the_same_file_again_changes_nothing",
+      "Rejected imports leave nothing behind": "K9.Api.Tests.Assessments.AssessmentImportTests.Rejected_files_leave_nothing_behind_and_are_audited",
+      "Rejections never echo finding content": "K9.Api.Tests.Assessments.AssessmentImportTests.Rejections_never_echo_finding_content",
+      "Imports fail closed without the audit log": "K9.Api.Tests.Assessments.AssessmentImportTests.Imports_fail_closed_when_the_audit_log_is_unavailable",
+      "Projection failure rolls back the import": "K9.Api.Tests.Assessments.AssessmentConcurrencyTests.A_failure_while_updating_findings_rolls_back_the_entire_import",
+      "Assessment history is append-only": "K9.Api.Tests.Assessments.AssessmentIsolationTests.Observation_and_import_history_is_append_only",
+      "Assessment rows are tenant-isolated": "K9.Api.Tests.Assessments.AssessmentIsolationTests.The_database_returns_only_the_active_organizations_rows_even_without_filters",
+      "Runtime role cannot cross tenants": "K9.Api.Tests.Assessments.AssessmentIsolationTests.The_runtime_role_cannot_write_into_another_organization",
+      "Import waits for each account's lock": "K9.Api.Tests.Assessments.AssessmentIsolationTests.An_import_waits_for_the_lock_of_each_account_it_touches",
+      "Oversized uploads are refused": "K9.Api.Tests.Assessments.AssessmentImportTests.Oversized_uploads_are_refused"
     }
   },
   "e2e": {
-    "minimumTotal": 14,
+    "minimumTotal": 16,
     "required": {
       "Unauthenticated visitors get no data": "authentication > unauthenticated visitors are sent to sign in and get no data",
       "Open redirects are refused": "authentication > returnTo cannot send the user to another site",
@@ -41,7 +59,9 @@
       "Rejected refresh forces sign-in": "session lifecycle > a session whose refresh is rejected must sign in again",
       "Sign-out ends the session": "session lifecycle > sign-out ends the session here and at Keycloak, and the old refresh token stops working",
       "Cross-site sign-out is refused": "request hardening > sign-out rejects cross-site requests",
-      "Tokens never reach the browser": "request hardening > tokens never reach the browser"
+      "Tokens never reach the browser": "request hardening > tokens never reach the browser",
+      "Analysts can import a Prowler scan": "assessment import > an Analyst imports a Prowler scan and reviews the finding",
+      "Viewers cannot upload scans": "assessment import > a Viewer can read imports but not upload scans"
     }
   }
 }

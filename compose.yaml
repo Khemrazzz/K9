@@ -20,7 +20,9 @@ services:
       - postgres-data:/var/lib/postgresql/data
       - ./infrastructure/postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      # Probe TCP: the entrypoint's temporary init server only listens on the Unix
+      # socket, so a socket probe can report healthy while the real server restarts.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d postgres"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -61,7 +63,7 @@ services:
         - "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q UP <&3"
       interval: 10s
       timeout: 5s
-      retries: 30
+      retries: 60
       start_period: 30s
 
   # The API in a container. Opt-in: `docker compose --profile api up -d --build`.

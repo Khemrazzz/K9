@@ -20,6 +20,7 @@ public static class AuditActions
     public const string MembershipChangeRole = "membership.change_role";
     public const string MembershipRemove = "membership.remove";
     public const string AuditRead = "audit.read";
+    public const string AssessmentImport = "assessment.import";
 }
 
 /// <summary>

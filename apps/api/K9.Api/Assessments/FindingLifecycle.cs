@@ -35,6 +35,75 @@ public static class FindingLifecycle
     /// Null when the identity has never failed (a PASS baseline is not a finding). Scan
     /// times must be unique within one history; the database guarantees that.
     /// </summary>
-    public static FindingState? Derive(IReadOnlyCollection<ObservationFact> history) =>
-        throw new NotImplementedException("PR (f): FindingLifecycle.Derive is not implemented yet.");
+    public static FindingState? Derive(IReadOnlyCollection<ObservationFact> history)
+    {
+        if (history.Count == 0)
+        {
+            return null;
+        }
+
+        var ordered = history.OrderBy(h => h.ScanTime).ToArray();
+        for (var i = 1; i < ordered.Length; i++)
+        {
+            if (ordered[i].ScanTime == ordered[i - 1].ScanTime)
+            {
+                throw new ArgumentException(
+                    "An identity's observation history must have unique scan times.", nameof(history));
+            }
+        }
+
+        // A finding exists once the identity has failed at least once, muted or not.
+        if (!ordered.Any(h => h.Result == CheckResult.Fail))
+        {
+            return null;
+        }
+
+        var open = false;
+        var everFixed = false;
+        var openSince = default(DateTimeOffset);
+        var fixedAt = default(DateTimeOffset);
+        ObservationFact? decisive = null;
+
+        foreach (var fact in ordered)
+        {
+            // FAIL is conclusive even when muted. Only an unmuted PASS proves a fix.
+            var conclusive = fact.Result == CheckResult.Fail
+                || (fact.Result == CheckResult.Pass && !fact.Muted);
+            if (!conclusive)
+            {
+                continue;
+            }
+
+            decisive = fact;
+            if (fact.Result == CheckResult.Fail)
+            {
+                if (!open)
+                {
+                    open = true;
+                    openSince = fact.ScanTime;
+                }
+            }
+            else if (open)
+            {
+                open = false;
+                fixedAt = fact.ScanTime;
+                everFixed = true;
+            }
+        }
+
+        var latest = ordered[^1];
+        var needsReview = latest.Result is CheckResult.Manual or CheckResult.Muted
+            || (latest.Result == CheckResult.Pass && latest.Muted);
+        var mutedInSource = latest.Muted || latest.Result == CheckResult.Muted;
+
+        return new FindingState(
+            open ? FindingStatus.Open : FindingStatus.Fixed,
+            decisive!.Id,
+            latest.Id,
+            openSince,
+            open ? null : fixedAt,
+            Reopened: open && everFixed,
+            NeedsReview: needsReview,
+            MutedInSource: mutedInSource);
+    }
 }

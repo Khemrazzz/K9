@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "apps/web/src/app/globals.css"
+        ],
+        "createdAt": "2026-12-16T05:14:19.880Z",
+        "reason": "Claude design decision: the left border encodes finding severity (danger/warn/neutral) on table rows in the findings list; it is an information-bearing severity rail, not a decorative side tab on a rounded box."
+      }
+    ]
+  }
+}

@@ -1,7 +1,7 @@
 # Prowler OCSF import contract (V1)
 
 What K9 accepts when an organization uploads a Prowler scan, and how it turns uploads into
-findings. Status: **contract agreed, implementation pending** (PR f). The contract tests
+findings. Status: **implemented** (V1, Prowler 5.44.0). The contract tests
 in `apps/api/K9.Api.Tests/Assessments/` encode every rule below. The fixtures they use
 are generated from Prowler's own output code by `tools/prowler-fixtures/`.
 

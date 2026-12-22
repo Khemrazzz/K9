@@ -1,3 +1,7 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
 namespace K9.Api.Assessments;
 
 /// <summary>
@@ -18,11 +22,21 @@ public sealed record CanonicalIdentity(
         new(organizationId, observation.Provider, observation.AccountUid, observation.CheckId,
             observation.Location, observation.ResourceUid, observation.ResourceName);
 
-    /// <summary>An unambiguous encoding of every component (a JSON array).</summary>
-    public string CanonicalKey =>
-        throw new NotImplementedException("PR (f): CanonicalIdentity.CanonicalKey is not implemented yet.");
+    /// <summary>
+    /// An unambiguous encoding of every component (a JSON array). JSON escaping makes it
+    /// impossible for two different component lists to produce the same key.
+    /// </summary>
+    public string CanonicalKey => JsonSerializer.Serialize(new[]
+    {
+        OrganizationId.ToString("D"),
+        Provider,
+        AccountUid,
+        CheckId,
+        Location,
+        ResourceUid,
+        ResourceName,
+    });
 
     /// <summary>SHA-256 of <see cref="CanonicalKey"/>.</summary>
-    public byte[] Hash =>
-        throw new NotImplementedException("PR (f): CanonicalIdentity.Hash is not implemented yet.");
+    public byte[] Hash => SHA256.HashData(Encoding.UTF8.GetBytes(CanonicalKey));
 }

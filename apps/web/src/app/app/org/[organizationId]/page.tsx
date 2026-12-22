@@ -4,6 +4,7 @@ import { getMembers, getOrganization, roleAtLeast, ROLES } from "@/lib/k9-api";
 import { isUuid } from "@/lib/request-guards";
 import { ApiUnavailable, Forbidden, NotFound } from "../../states";
 import { AddMemberForm } from "./add-member-form";
+import { OrganizationNav } from "./organization-nav";
 
 export const metadata = { title: "Organization" };
 
@@ -49,6 +50,8 @@ export default async function OrganizationPage({ params }: { params: Promise<{ o
           New organization
         </Link>
       </div>
+
+      <OrganizationNav organizationId={organizationId} active="overview" />
 
       <section className="card">
         <h2>Overview</h2>

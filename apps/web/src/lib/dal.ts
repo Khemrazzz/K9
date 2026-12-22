@@ -1,6 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import type { ImportProblem } from "./assessments";
 import { getConfig } from "./config";
 import { isUsable, type Session } from "./session";
 import { readSession } from "./session-cookies";
@@ -21,17 +22,31 @@ export async function requireSession(): Promise<Session> {
   return session;
 }
 
-export type ApiFailure =
+export type ApiFailure = (
   | { ok: false; kind: "forbidden" | "not-found" | "conflict" | "invalid"; detail?: string }
-  | { ok: false; kind: "unavailable" };
+  | { ok: false; kind: "unavailable" }
+) & {
+  /** Structured rejections from the assessment import API. Never finding content. */
+  problems?: ImportProblem[];
+  truncated?: boolean;
+};
 
 export type ApiResult<T> = { ok: true; data: T } | ApiFailure;
 
+export type ApiRequest = {
+  method?: "GET" | "POST";
+  /** JSON request body. */
+  body?: unknown;
+  /** Raw request body, for file uploads. */
+  raw?: { data: ArrayBuffer; contentType: string };
+};
+
 const TIMEOUT_MS = 10_000;
 
-export async function callApi<T>(path: string, init: { method?: "GET" | "POST"; body?: unknown } = {}): Promise<ApiResult<T>> {
+export async function callApi<T>(path: string, init: ApiRequest = {}): Promise<ApiResult<T>> {
   const session = await requireSession();
   const config = getConfig();
+  const contentType = init.raw?.contentType ?? (init.body === undefined ? undefined : "application/json");
 
   let response: Response;
   try {
@@ -40,9 +55,9 @@ export async function callApi<T>(path: string, init: { method?: "GET" | "POST"; 
       headers: {
         Authorization: `Bearer ${session.accessToken}`,
         Accept: "application/json",
-        ...(init.body === undefined ? {} : { "Content-Type": "application/json" }),
+        ...(contentType === undefined ? {} : { "Content-Type": contentType }),
       },
-      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      body: init.raw ? init.raw.data : init.body === undefined ? undefined : JSON.stringify(init.body),
       cache: "no-store",
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
@@ -58,27 +73,52 @@ export async function callApi<T>(path: string, init: { method?: "GET" | "POST"; 
     redirect("/auth/login?reason=expired");
   }
 
-  const detail = await problemDetail(response);
+  const info = await problemInfo(response);
   switch (response.status) {
     case 400:
-      return { ok: false, kind: "invalid", detail };
+      return { ok: false, kind: "invalid", detail: info.detail, problems: info.problems, truncated: info.truncated };
     case 403:
-      return { ok: false, kind: "forbidden", detail };
+      return { ok: false, kind: "forbidden", detail: info.detail };
     case 404:
-      return { ok: false, kind: "not-found", detail };
+      return { ok: false, kind: "not-found", detail: info.detail };
     case 409:
-      return { ok: false, kind: "conflict", detail };
+      return { ok: false, kind: "conflict", detail: info.detail, problems: info.problems, truncated: info.truncated };
+    case 413:
+      return { ok: false, kind: "invalid", detail: "The file is larger than the import limit." };
+    case 415:
+      return { ok: false, kind: "invalid", detail: "Upload the file as JSON." };
     default:
       console.error(`K9 API error: ${init.method ?? "GET"} ${path} returned ${response.status}`);
       return { ok: false, kind: "unavailable" };
   }
 }
 
-async function problemDetail(response: Response): Promise<string | undefined> {
+type ProblemInfo = { detail?: string; problems?: ImportProblem[]; truncated?: boolean };
+
+async function problemInfo(response: Response): Promise<ProblemInfo> {
   try {
-    const body = (await response.json()) as { detail?: unknown };
-    return typeof body.detail === "string" ? body.detail : undefined;
+    const body = (await response.json()) as { detail?: unknown; problems?: unknown; truncated?: unknown };
+    return {
+      detail: typeof body.detail === "string" ? body.detail : undefined,
+      problems: Array.isArray(body.problems) ? body.problems.filter(isImportProblem) : undefined,
+      truncated: body.truncated === true,
+    };
   } catch {
-    return undefined;
+    return {};
   }
+}
+
+function isImportProblem(value: unknown): value is ImportProblem {
+  if (typeof value !== "object" || value === null || !("code" in value)) {
+    return false;
+  }
+  const problem = value as Record<string, unknown>;
+  return (
+    typeof problem.code === "string" &&
+    (problem.index === null || typeof problem.index === "number") &&
+    (problem.field === null || typeof problem.field === "string") &&
+    (problem.checkId === null || typeof problem.checkId === "string") &&
+    (problem.resourceUid === null || typeof problem.resourceUid === "string") &&
+    (problem.location === null || typeof problem.location === "string")
+  );
 }

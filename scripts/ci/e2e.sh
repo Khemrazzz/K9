@@ -82,7 +82,9 @@ cleanup() {
 trap cleanup EXIT
 
 echo "::group::Start disposable stack (fresh database, migrations, Keycloak realm import)"
-compose up -d --build --wait --wait-timeout 300
+# Keycloak's first-run Quarkus augmentation can take minutes on a cold or loaded machine;
+# the API itself is ready in seconds. Give the whole stack a budget wide enough for that.
+compose up -d --build --wait --wait-timeout 480
 echo "::endgroup::"
 
 # The web app reads configuration from the process environment; nothing is written to apps/web.

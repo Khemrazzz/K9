@@ -3,6 +3,13 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import {
+  formatBytes,
+  hasJsonExtension,
+  importSuccessMessage,
+  MAX_IMPORT_BYTES,
+  type ImportProblem,
+} from "@/lib/assessments";
 import { getConfig } from "@/lib/config";
 import type { ApiFailure } from "@/lib/dal";
 import * as k9 from "@/lib/k9-api";
@@ -14,6 +21,9 @@ import { cookieNames, cookieOptions } from "@/lib/session";
 // not match the host (CSRF).
 
 export type FormState = { error?: string; success?: string };
+
+/** The import form also shows the bounded, structured rejection report. */
+export type ImportState = FormState & { problems?: ImportProblem[]; truncated?: boolean };
 
 const ORGANIZATION_COOKIE_TTL = 60 * 60 * 24 * 30;
 
@@ -59,6 +69,72 @@ export async function addMember(organizationId: string, _: FormState, formData: 
   }
   revalidatePath(`/app/org/${organizationId}`);
   return { success: `${email} was added as ${role}.` };
+}
+
+export async function importProwler(
+  organizationId: string,
+  _: ImportState,
+  formData: FormData,
+): Promise<ImportState> {
+  if (!isUuid(organizationId)) {
+    return { error: "Unknown organization." };
+  }
+
+  // The API authenticates and re-authorizes this call with the user's own token, and
+  // validates the file's content. These checks only shape an early, readable message.
+  const file = formData.get("file");
+  if (!(file instanceof File) || file.size === 0) {
+    return { error: "Choose a Prowler OCSF JSON file." };
+  }
+  if (!hasJsonExtension(file.name)) {
+    return { error: "Choose a .json file exported by Prowler." };
+  }
+  if (file.size > MAX_IMPORT_BYTES) {
+    return { error: `The file is larger than ${formatBytes(MAX_IMPORT_BYTES)}.` };
+  }
+
+  let buffer: ArrayBuffer;
+  try {
+    buffer = await file.arrayBuffer();
+  } catch (error) {
+    console.error(`Could not read an uploaded scan: ${(error as Error).name}`);
+    return { error: "The file could not be read. Choose it again." };
+  }
+  if (buffer.byteLength === 0) {
+    return { error: "Choose a non-empty Prowler OCSF JSON file." };
+  }
+  if (buffer.byteLength > MAX_IMPORT_BYTES) {
+    return { error: `The file is larger than ${formatBytes(MAX_IMPORT_BYTES)}.` };
+  }
+
+  const result = await k9.importProwler(organizationId, buffer);
+  if (!result.ok) {
+    return {
+      error: describeImportFailure(result),
+      problems: result.problems,
+      truncated: result.truncated,
+    };
+  }
+
+  revalidatePath(`/app/org/${organizationId}/imports`);
+  revalidatePath(`/app/org/${organizationId}/findings`);
+  revalidatePath(`/app/org/${organizationId}`);
+  return { success: importSuccessMessage(result.data) };
+}
+
+function describeImportFailure(failure: ApiFailure): string {
+  switch (failure.kind) {
+    case "conflict":
+      return "This scan contradicts evidence K9 already stored. Nothing was imported.";
+    case "forbidden":
+      return "You need the Analyst role to import scans.";
+    case "invalid":
+      return failure.detail ?? "The file was rejected.";
+    case "not-found":
+      return "That organization no longer exists.";
+    case "unavailable":
+      return "K9 is temporarily unavailable. Nothing was imported.";
+  }
 }
 
 async function rememberOrganization(organizationId: string) {

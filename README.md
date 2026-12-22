@@ -111,6 +111,10 @@ container, the API fetches Keycloak's discovery document and signing keys from
 | PATCH | `/api/organizations/{id}/members/{userId}` | `Admin` and up. Can't set, or change, a role above their own. The last owner can't be demoted. |
 | DELETE | `/api/organizations/{id}/members/{userId}` | `Admin` and up, or any member removing themselves. The last owner can't be removed. |
 | GET | `/api/organizations/{id}/audit-events` | `Admin` and up. See [Security audit log](#security-audit-log). |
+| POST | `/api/organizations/{id}/assessments/prowler/imports` | `Analyst` and up. Body: the Prowler OCSF JSON file |
+| GET | `/api/organizations/{id}/assessments/imports` | Members (`Viewer` and up). Newest first |
+| GET | `/api/organizations/{id}/findings` | Members (`Viewer` and up). Optional `?status=open\|fixed` |
+| GET | `/api/organizations/{id}/findings/{findingId}` | Members (`Viewer` and up). Findings with every observation |
 
 ### How access is enforced
 
@@ -236,18 +240,23 @@ lock the organization row, so concurrent demotions can't remove the last owner.
 existing Keycloak keeps its realm, so turn on its event settings in the admin console
 (Realm settings → Events) or with `kcadm.sh`. A fresh realm import includes them.
 
-### Prowler scan import (in progress)
+### Prowler scan import
 
-Organizations will upload Prowler OCSF exports. K9 turns them into findings with an
+Organization `Analyst`s upload Prowler OCSF exports. K9 turns them into findings with an
 evidence trail: immutable observations, and a finding state derived from them by explicit
-rules. A finding is marked fixed only when a strictly newer PASS of the same check on the
-same resource arrives. [docs/prowler-import-contract.md](docs/prowler-import-contract.md)
+rules. A finding is marked fixed only when a strictly newer unmuted PASS of the same check
+on the same resource arrives. [docs/prowler-import-contract.md](docs/prowler-import-contract.md)
 defines what is accepted and how state is derived.
 
-The contract tests (`K9.Api.Tests/Assessments/`) are written and **fail until the
-importer is implemented**. They run against fixtures that
+The importer validates the whole file before writing anything, takes one transaction-scoped
+advisory lock per affected account, records observations append-only, recomputes the affected
+findings from their full history, and writes the `assessment.import` audit event in the same
+transaction. A rejected upload writes nothing and is recorded as a failure audit event.
+
+The contract tests (`K9.Api.Tests/Assessments/`) run against fixtures that
 [tools/prowler-fixtures](tools/prowler-fixtures/README.md) generates from Prowler 5.44.0's
-own output code.
+own output code. The CI security gate requires the identity, lifecycle, concurrency,
+tenant-isolation and append-only guarantees to pass on every run.
 
 ## Web console (Next.js 16)
 
@@ -262,6 +271,15 @@ npm run dev                  # http://localhost:3000
 ```
 
 Sign in as `alice@acme.test` or `bob@globex.test` with `K9_DEV_USER_PASSWORD`.
+
+### Prowler import and findings
+
+Each organization page links to **Findings** and **Scan imports**. `Analyst`s and above can
+upload a Prowler OCSF JSON export on the imports page; the page shows the API's bounded
+rejection report when a file is refused, and never writes anything itself. `Viewer`s see the
+same findings, evidence trail and import history, without the upload form. The console does
+not decide access: every page calls the API with the user's token and renders its answer,
+including "No access" and "temporarily unavailable" states.
 
 ### How sessions work
 
